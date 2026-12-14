@@ -1,0 +1,8 @@
+{
+  "appId": "com.suradas.tractorexpo",
+  "appName": "Tractor Expo",
+  "webDir": "dist-web",
+  "server": {
+    "androidScheme": "https"
+  }
+}

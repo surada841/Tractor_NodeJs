@@ -1,0 +1,1233 @@
+openapi: 3.1.0
+info:
+  title: Tractor Expo API
+  version: 1.0.0
+  description: Complete REST API specification for Tractor Expo (monthly_Expo) implemented in Java 25 + Spring Boot 4.1.x + PostgreSQL 17.
+servers:
+  - url: http://localhost:8081/api
+    description: Local Development
+  - url: https://api-staging.tractorexpo.example/api
+    description: Pre-Production
+  - url: https://api.tractorexpo.example/api
+    description: Production
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Role:
+      type: string
+      enum: [SUPER_ADMIN, BUSINESS_OWNER]
+    Status:
+      type: string
+      enum: [ACTIVE, INACTIVE]
+    MaterialType:
+      type: string
+      enum: [MATTI, KANKAR, SAND, NAGAVALLI SAND, ROCKS, 20 MM, 40 MM, GK BRICKS, RK BRICKS, BRICKS, OTHER]
+    DeliveryStatus:
+      type: string
+      enum: [PENDING, COMPLETED]
+    PaymentMode:
+      type: string
+      enum: [CASH, UPI, BANK]
+    ExpenseType:
+      type: string
+      description: Seeded default or custom tenant expense category from /master-data/expense-categories
+    ProblemDetail:
+      type: object
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        traceId: { type: string }
+    AuthRequest:
+      type: object
+      required: [identifier, password]
+      properties:
+        identifier: { type: string, format: email, description: Registered email (optional mobile fallback per Open Decision #5) }
+        password: { type: string, minLength: 4, description: Target >= 8 chars per Open Decision #3 }
+    ForgotPasswordRequest:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email }
+    ResetPasswordWithOtpRequest:
+      type: object
+      required: [verificationId, otp, newPassword]
+      properties:
+        verificationId: { type: string, format: uuid }
+        otp: { type: string, pattern: '^\d{6}$' }
+        newPassword: { type: string, minLength: 4 }
+    SuperAdminCreateOwnerRequest:
+      type: object
+      required: [fullName, businessName, email, mobile, password]
+      properties:
+        fullName: { type: string }
+        businessName: { type: string }
+        email: { type: string, format: email }
+        mobile: { type: string, pattern: '^\d{10}$' }
+        password: { type: string, minLength: 4 }
+        planCode: { type: string, enum: [1M, 3M, 6M, 1Y] }
+        freeTrial: { type: boolean, default: true, description: Grants 1-month (30-day) free trial when true }
+    MasterLoadTypeInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        isActive: { type: boolean }
+    MasterExpenseCategoryInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        isActive: { type: boolean }
+    MasterVillageInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        isActive: { type: boolean }
+    SubscriptionCheckoutRequest:
+      type: object
+      required: [planCode]
+      properties:
+        planCode: { type: string, enum: [1M, 3M, 6M, 1Y] }
+    SubscriptionVerifyRequest:
+      type: object
+      required: [planCode, razorpayOrderId, razorpayPaymentId, razorpaySignature]
+      properties:
+        planCode: { type: string, enum: [1M, 3M, 6M, 1Y] }
+        razorpayOrderId: { type: string }
+        razorpayPaymentId: { type: string }
+        razorpaySignature: { type: string }
+    SuperAdminChangePlanRequest:
+      type: object
+      required: [planCode]
+      properties:
+        planCode: { type: string, enum: [1M, 3M, 6M, 1Y] }
+        expiresAt: { type: string, format: date }
+        notes: { type: string }
+    SuperAdminExtendSubscriptionRequest:
+      type: object
+      properties:
+        addDays: { type: integer }
+        expiresAt: { type: string, format: date }
+        notes: { type: string }
+    RegistrationRequest:
+      type: object
+      required: [fullName, mobile, email, password]
+      properties:
+        fullName: { type: string }
+        businessName: { type: string }
+        mobile: { type: string, pattern: '^\d{10}$' }
+        email: { type: string, format: email }
+        password: { type: string, minLength: 4 }
+    VerifyOtpRequest:
+      type: object
+      required: [verificationId, otp]
+      properties:
+        verificationId: { type: string, format: uuid }
+        otp: { type: string, pattern: '^\d{6}$' }
+    ChangePasswordRequest:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword: { type: string }
+        newPassword: { type: string, minLength: 4, description: Target >= 8 chars per Open Decision #3 }
+        verificationId: { type: string, format: uuid, description: Required for BUSINESS_OWNER Vaartix OTP flow }
+        otp: { type: string, pattern: '^\d{6}$' }
+    CustomerInput:
+      type: object
+      required: [name, mobile, village]
+      properties:
+        name: { type: string }
+        mobile: { type: string, pattern: '^\d{10}$' }
+        village: { type: string }
+    BookingInput:
+      type: object
+      required: [customerId, bookingDate, material, loads, pricePerLoad, totalAmount, deliveryStatus]
+      properties:
+        customerId: { type: string, format: uuid }
+        bookingDate: { type: string, format: date }
+        material: { type: string, description: Dynamic load type from /master-data/load-types }
+        loads: { type: integer, minimum: 1 }
+        pricePerLoad: { type: number, exclusiveMinimum: 0 }
+        totalAmount: { type: number, exclusiveMinimum: 0 }
+        deliveryStatus: { $ref: '#/components/schemas/DeliveryStatus' }
+        vehicleInfo: { type: string }
+        remarks: { type: string }
+        initialPayment:
+          type: object
+          properties:
+            amount: { type: number, minimum: 0 }
+            mode: { $ref: '#/components/schemas/PaymentMode' }
+            notes: { type: string }
+    PaymentInput:
+      type: object
+      required: [bookingId, amount, date, mode]
+      properties:
+        bookingId: { type: string, format: uuid }
+        amount: { type: number, exclusiveMinimum: 0 }
+        date: { type: string, format: date }
+        mode: { $ref: '#/components/schemas/PaymentMode' }
+        notes: { type: string }
+    BulkPaymentInput:
+      type: object
+      required: [customerId, amount, date, mode]
+      properties:
+        customerId: { type: string, format: uuid }
+        amount: { type: number, exclusiveMinimum: 0 }
+        date: { type: string, format: date }
+        mode: { $ref: '#/components/schemas/PaymentMode' }
+        notes: { type: string }
+    ExpenseInput:
+      type: object
+      required: [date, type, amount, description]
+      properties:
+        date: { type: string, format: date }
+        type: { $ref: '#/components/schemas/ExpenseType' }
+        amount: { type: number, exclusiveMinimum: 0 }
+        description: { type: string }
+    BusinessSettingsInput:
+      type: object
+      required: [mobile]
+      description: Registered businessName, ownerName, and email remain immutable; only Business Mobile is updatable after registration (ADR-016).
+      properties:
+        mobile: { type: string, pattern: '^\d{10}$' }
+    PlatformSettingsInput:
+      type: object
+      required: [platformName, supportEmail, supportPhone, allowSelfRegistration, defaultCurrency]
+      properties:
+        platformName: { type: string }
+        supportEmail: { type: string, format: email }
+        supportPhone: { type: string }
+        allowSelfRegistration: { type: boolean }
+        defaultCurrency: { type: string, enum: [INR] }
+        razorpayKeyId: { type: string }
+        razorpayAccountName: { type: string }
+        vaartixSenderEmail: { type: string, format: email }
+        subscriptionPlans:
+          type: array
+          items:
+            type: object
+            properties:
+              code: { type: string, enum: [1M, 3M, 6M, 1Y] }
+              label: { type: string }
+              durationDays: { type: integer }
+              amountInr: { type: number, minimum: 0 }
+              isActive: { type: boolean }
+        ownerAllowedModules:
+          type: array
+          items: { type: string }
+    TransactionReceipt:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        businessId: { type: string, format: uuid }
+        ownerId: { type: string, format: uuid }
+        ownerName: { type: string }
+        businessName: { type: string }
+        businessMobile: { type: string }
+        businessAddress: { type: string }
+        bookingId: { type: string, format: uuid }
+        paymentId: { type: string, format: uuid, nullable: true }
+        customerId: { type: string, format: uuid }
+        customerName: { type: string }
+        customerMobile: { type: string }
+        customerVillage: { type: string }
+        transactionId: { type: string, example: GAN20261212L03T000125 }
+        receiptNumber: { type: string, example: RCP-20261212-000125 }
+        loadNumber: { type: integer }
+        loadCode: { type: string, example: L03 }
+        bookingDate: { type: string, format: date }
+        transactionDate: { type: string, format: date }
+        material: { type: string }
+        loads: { type: integer }
+        pricePerLoad: { type: number }
+        vehicleInfo: { type: string }
+        totalAmount: { type: number }
+        amountPaid: { type: number }
+        balanceAmount: { type: number }
+        paymentStatus: { type: string, enum: [PAID, PARTIAL, UNPAID] }
+        paymentMode: { type: string, enum: [CASH, UPI, BANK, UNPAID] }
+        paymentConfirmed: { type: boolean }
+        receiptStatus: { type: string, enum: [FINALIZED, CANCELLED] }
+        verificationToken: { type: string }
+        receiptVerificationUrl: { type: string }
+        receiptHash: { type: string }
+        digitalSignature: { type: string }
+        createdAt: { type: string, format: date-time }
+        finalizedAt: { type: string, format: date-time }
+        amendments:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              reason: { type: string }
+              amendmentDetails: { type: string }
+              amendedBy: { type: string }
+              amendedAt: { type: string, format: date-time }
+    ReceiptSummaryDto:
+      type: object
+      properties:
+        totalReceipts: { type: integer }
+        totalTransactionValue: { type: number }
+        totalAmountCollected: { type: number }
+        totalOutstandingBalance: { type: number }
+    PagedReceiptsResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/TransactionReceipt' }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer }
+        totalPages: { type: integer }
+        summary: { $ref: '#/components/schemas/ReceiptSummaryDto' }
+    WhatsAppShareDto:
+      type: object
+      properties:
+        transactionId: { type: string }
+        customerName: { type: string }
+        customerMobile: { type: string }
+        hasCustomerMobile: { type: boolean }
+        message: { type: string }
+        whatsappUrl: { type: string }
+        verificationUrl: { type: string }
+        pdfDownloadUrl: { type: string }
+    PdfIntegrityVerificationDto:
+      type: object
+      properties:
+        signatureValid: { type: boolean }
+        verificationStatus: { type: string, enum: [VERIFIED, MISMATCH DETECTED, NOT FOUND, CANCELLED] }
+        message: { type: string }
+        transactionId: { type: string }
+        originalTotalAmount: { type: number }
+        originalAmountPaid: { type: number }
+        originalPaymentStatus: { type: string, enum: [PAID, PARTIAL, UNPAID] }
+    ReceiptAmendmentRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string }
+        amendmentDetails: { type: string }
+    PublicReceiptVerificationResponse:
+      type: object
+      properties:
+        verificationStatus: { type: string, enum: [VERIFIED, MISMATCH DETECTED, NOT FOUND, CANCELLED] }
+        signatureValid: { type: boolean }
+        message: { type: string }
+        receipt: { $ref: '#/components/schemas/TransactionReceipt' }
+    AuditLogEntry:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }
+        traceId: { type: string, format: uuid }
+        actorUserId: { type: string, format: uuid, nullable: true }
+        actorName: { type: string }
+        actorRole: { type: string }
+        targetBusinessId: { type: string, format: uuid, nullable: true }
+        targetBusinessName: { type: string }
+        action: { type: string }
+        entityType: { type: string, nullable: true }
+        entityId: { type: string, format: uuid, nullable: true }
+        summary: { type: string }
+        changes: { type: object, nullable: true, additionalProperties: true }
+        outcome: { type: string, enum: [SUCCESS, FAILURE, DENIED] }
+        errorCode: { type: string, nullable: true }
+    ClientLogInput:
+      type: object
+      required: [level, message, route]
+      properties:
+        level: { type: string, enum: [WARN, ERROR] }
+        message: { type: string }
+        route: { type: string }
+        traceId: { type: string }
+        stack: { type: string }
+        metadata: { type: object, additionalProperties: true }
+paths:
+  /auth/login:
+    post:
+      summary: Unified sign in for Business Owner and Super Admin (routes by role)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AuthRequest' }
+      responses:
+        '200': { description: Authenticated }
+        '401': { description: Invalid credentials }
+        '403': { description: Owner or Business inactive ("User deactivated") }
+  /auth/register:
+    post:
+      summary: Register business owner and send OTP
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegistrationRequest' }
+      responses:
+        '201': { description: Verification initiated }
+        '403': { description: Self-registration disabled }
+        '409': { description: Mobile already exists }
+  /auth/verify:
+    post:
+      summary: Verify registration OTP and activate business
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VerifyOtpRequest' }
+      responses:
+        '200': { description: Verified and authenticated }
+        '422': { description: Invalid or expired OTP }
+  /auth/change-password:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Change authenticated user password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChangePasswordRequest' }
+      responses:
+        '200': { description: Password updated }
+        '422': { description: Incorrect current password }
+  /dashboard:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Business dashboard KPIs, 6-month series, expense breakdown, and active subscription countdown (daysRemaining, expiresAt)
+      responses:
+        '200': { description: OK }
+  /customers:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: List tenant customers
+      responses:
+        '200': { description: OK }
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Create customer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CustomerInput' }
+      responses:
+        '201': { description: Created }
+  /customers/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Get customer details
+      responses:
+        '200': { description: OK }
+        '404': { description: Not found }
+    put:
+      security: [{ bearerAuth: [] }]
+      summary: Update customer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CustomerInput' }
+      responses:
+        '200': { description: Updated }
+    delete:
+      security: [{ bearerAuth: [] }]
+      summary: Delete customer (blocked if bookings exist)
+      responses:
+        '204': { description: Deleted }
+        '409': { description: Customer has existing bookings }
+  /bookings:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: List tenant bookings
+      responses:
+        '200': { description: OK }
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Create load booking with optional advance
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BookingInput' }
+      responses:
+        '201': { description: Created }
+  /bookings/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Get booking details
+      responses:
+        '200': { description: OK }
+        '404': { description: Not found }
+    put:
+      security: [{ bearerAuth: [] }]
+      summary: Update booking (rejects totalAmount < paidAmount)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BookingInput' }
+      responses:
+        '200': { description: Updated }
+        '422': { description: Total below paid amount }
+    delete:
+      security: [{ bearerAuth: [] }]
+      summary: Delete booking
+      responses:
+        '204': { description: Deleted }
+        '409': { description: Paid booking guard }
+  /bookings/{id}/complete:
+    post:
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      summary: Mark delivery COMPLETED
+      responses:
+        '200': { description: Completed }
+  /bookings/{bookingId}/payments:
+    get:
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: bookingId
+          required: true
+          schema: { type: string, format: uuid }
+      summary: List payments for a booking
+      responses:
+        '200': { description: OK }
+  /payments:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Add single booking payment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PaymentInput' }
+      responses:
+        '201': { description: Payment recorded }
+        '422': { description: Overpayment rejected }
+  /payments/bulk:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: List bulk payments
+      responses:
+        '200': { description: OK }
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Record bulk payment and auto-allocate oldest UNPAID first
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BulkPaymentInput' }
+      responses:
+        '201': { description: Bulk payment allocated }
+        '422': { description: Exceeds total customer balance }
+  /expenses:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: List tenant vehicle expenses
+      responses:
+        '200': { description: OK }
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Create vehicle expense
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExpenseInput' }
+      responses:
+        '201': { description: Created }
+  /expenses/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      security: [{ bearerAuth: [] }]
+      summary: Update vehicle expense
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExpenseInput' }
+      responses:
+        '200': { description: Updated }
+    delete:
+      security: [{ bearerAuth: [] }]
+      summary: Delete vehicle expense
+      responses:
+        '204': { description: Deleted }
+  /reports/monthly:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Monthly report for YYYY-MM
+      parameters:
+        - in: query
+          name: month
+          required: true
+          schema: { type: string, pattern: '^\d{4}-\d{2}$' }
+      responses:
+        '200': { description: OK }
+  /settings:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Get business settings
+      responses:
+        '200': { description: OK }
+    put:
+      security: [{ bearerAuth: [] }]
+      summary: Update business settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BusinessSettingsInput' }
+      responses:
+        '200': { description: Updated }
+  /super-admin/dashboard:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Platform dashboard metrics
+      responses:
+        '200': { description: OK }
+  /super-admin/businesses:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: List all registered businesses
+      responses:
+        '200': { description: OK }
+  /super-admin/businesses/{businessId}:
+    get:
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema: { type: string, format: uuid }
+      summary: Inspect single business details
+      responses:
+        '200': { description: OK }
+        '404': { description: Business not found }
+  /super-admin/businesses/{businessId}/activate:
+    post:
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema: { type: string, format: uuid }
+      summary: Activate business
+      responses:
+        '200': { description: Activated }
+  /super-admin/businesses/{businessId}/deactivate:
+    post:
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema: { type: string, format: uuid }
+      summary: Deactivate business
+      responses:
+        '200': { description: Deactivated }
+  /auth/forgot-password:
+    post:
+      summary: Send Vaartix email OTP for forgotten password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ForgotPasswordRequest' }
+      responses:
+        '200': { description: Email OTP sent }
+  /auth/reset-password:
+    post:
+      summary: Verify email OTP and reset forgotten password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResetPasswordWithOtpRequest' }
+      responses:
+        '200': { description: Password reset }
+  /auth/change-password/otp:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Send Vaartix email OTP to owner email before password change
+      responses:
+        '200': { description: Email OTP sent }
+  /master-data/load-types:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: List active global and business load types
+      responses:
+        '200': { description: OK }
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Create custom business load type
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MasterLoadTypeInput' }
+      responses:
+        '201': { description: Created }
+  /master-data/load-types/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      security: [{ bearerAuth: [] }]
+      summary: Update or toggle custom business load type
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MasterLoadTypeInput' }
+      responses:
+        '200': { description: Updated }
+    delete:
+      security: [{ bearerAuth: [] }]
+      summary: Delete custom business load type
+      responses:
+        '204': { description: Deleted }
+  /master-data/expense-categories:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: List active default and custom business expense categories
+      responses:
+        '200': { description: OK }
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Create custom business expense category
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MasterExpenseCategoryInput' }
+      responses:
+        '201': { description: Created }
+  /master-data/expense-categories/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      security: [{ bearerAuth: [] }]
+      summary: Update or toggle custom business expense category
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MasterExpenseCategoryInput' }
+      responses:
+        '200': { description: Updated }
+    delete:
+      security: [{ bearerAuth: [] }]
+      summary: Delete custom business expense category
+      responses:
+        '204': { description: Deleted }
+  /master-data/villages:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: List tenant-scoped villages
+      responses:
+        '200': { description: OK }
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Add custom business village
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MasterVillageInput' }
+      responses:
+        '201': { description: Created }
+  /master-data/villages/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      security: [{ bearerAuth: [] }]
+      summary: Update custom business village
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MasterVillageInput' }
+      responses:
+        '200': { description: Updated }
+    delete:
+      security: [{ bearerAuth: [] }]
+      summary: Delete custom business village
+      responses:
+        '204': { description: Deleted }
+  /subscriptions/plans:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: List subscription plans (1M, 3M, 6M, 1Y)
+      responses:
+        '200': { description: OK }
+  /subscriptions/current:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Get current tenant subscription countdown & payment history
+      responses:
+        '200': { description: OK }
+  /subscriptions/checkout:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Create Razorpay order settling to Super Admin merchant account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SubscriptionCheckoutRequest' }
+      responses:
+        '201': { description: Order created }
+  /subscriptions/verify:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Verify Razorpay signature and activate owner subscription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SubscriptionVerifyRequest' }
+      responses:
+        '200': { description: Subscription activated }
+  /exports/all:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Export all tenant business data as UTF-8 CSV
+      responses:
+        '200': { description: CSV file }
+  /super-admin/owner-modules:
+    put:
+      security: [{ bearerAuth: [] }]
+      summary: Set allowed Tractor Owner modules for the BUSINESS_OWNER role globally (empty array hides all)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ownerAllowedModules]
+              properties:
+                ownerAllowedModules:
+                  type: array
+                  items: { type: string, enum: [dashboard, bookings, customers, expenses, reports, master-data, subscription, audit-logs, settings] }
+      responses:
+        '200': { description: Role-wide module access updated }
+  /super-admin/users:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Directly register a Tractor Owner (email + password, bypassing email OTP)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SuperAdminCreateOwnerRequest' }
+      responses:
+        '201': { description: Owner and business created }
+  /super-admin/users/{userId}/reset-password:
+    post:
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: userId
+          required: true
+          schema: { type: string, format: uuid }
+      summary: Reset user password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [newPassword]
+              properties:
+                newPassword: { type: string, minLength: 4 }
+      responses:
+        '200': { description: Password reset }
+  /super-admin/subscriptions/{businessId}/change-plan:
+    post:
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema: { type: string, format: uuid }
+      summary: Manually change business subscription plan and reactivate account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SuperAdminChangePlanRequest' }
+      responses:
+        '200': { description: Plan updated and business/owner activated }
+  /super-admin/subscriptions/{businessId}/extend:
+    post:
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema: { type: string, format: uuid }
+      summary: Extend or set subscription expiry/deactivation date (auto-syncs ACTIVE/INACTIVE status)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SuperAdminExtendSubscriptionRequest' }
+      responses:
+        '200': { description: Expiry date updated and account status synced }
+  /super-admin/subscriptions/run-expiry-sweep:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Trigger immediate subscription expiry check and deactivate expired accounts
+      responses:
+        '200': { description: Expiry sweep completed }
+  /super-admin/settings:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Get platform settings
+      responses:
+        '200': { description: OK }
+    put:
+      security: [{ bearerAuth: [] }]
+      summary: Update platform settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlatformSettingsInput' }
+      responses:
+        '200': { description: Updated }
+  /audit-logs:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: List tenant-scoped audit logs (Business Owner)
+      parameters:
+        - in: query
+          name: action
+          schema: { type: string }
+        - in: query
+          name: entityType
+          schema: { type: string }
+        - in: query
+          name: search
+          schema: { type: string }
+        - in: query
+          name: from
+          schema: { type: string, format: date }
+        - in: query
+          name: to
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/AuditLogEntry' }
+  /super-admin/audit-logs:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: List platform-wide audit logs (Super Admin)
+      parameters:
+        - in: query
+          name: businessId
+          schema: { type: string, format: uuid }
+        - in: query
+          name: actorUserId
+          schema: { type: string, format: uuid }
+        - in: query
+          name: action
+          schema: { type: string }
+        - in: query
+          name: entityType
+          schema: { type: string }
+        - in: query
+          name: search
+          schema: { type: string }
+        - in: query
+          name: from
+          schema: { type: string, format: date }
+        - in: query
+          name: to
+          schema: { type: string, format: date }
+        - in: query
+          name: traceId
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/AuditLogEntry' }
+  /platform/support:
+    get:
+      summary: Public platform branding & support contact details for Tractor Owners and login screen
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  platformName: { type: string }
+                  supportEmail: { type: string, format: email }
+                  supportPhone: { type: string }
+                  allowSelfRegistration: { type: boolean }
+  /webhooks/razorpay:
+    post:
+      summary: Razorpay server-to-server webhook callback (HMAC-SHA256 verified)
+      responses:
+        '200': { description: Processed idempotently }
+  /receipts:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: List paginated immutable transaction receipts for authenticated Business Owner (supports Booking/Customer/Dashboard modals; no /receipts UI page per ADR-024)
+      parameters:
+        - in: query
+          name: search
+          schema: { type: string }
+        - in: query
+          name: from
+          schema: { type: string, format: date }
+        - in: query
+          name: to
+          schema: { type: string, format: date }
+        - in: query
+          name: loadNumber
+          schema: { type: integer }
+        - in: query
+          name: paymentStatus
+          schema: { type: string, enum: [PAID, PARTIAL, UNPAID] }
+        - in: query
+          name: sort
+          schema: { type: string, enum: [newest, oldest], default: newest }
+        - in: query
+          name: page
+          schema: { type: integer, minimum: 1, default: 1 }
+        - in: query
+          name: size
+          schema: { type: integer, minimum: 1, maximum: 100, default: 10 }
+      responses:
+        '200':
+          description: Paginated owner receipts & summary KPIs
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PagedReceiptsResponse' }
+  /receipts/booking/{bookingId}:
+    post:
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: bookingId
+          required: true
+          schema: { type: string, format: uuid }
+      summary: Issue or return active immutable receipt for a booking
+      responses:
+        '200':
+          description: TransactionReceipt
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TransactionReceipt' }
+  /receipts/{transactionId}:
+    get:
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: transactionId
+          required: true
+          schema: { type: string }
+      summary: Get single receipt details
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TransactionReceipt' }
+  /receipts/{transactionId}/pdf:
+    get:
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: transactionId
+          required: true
+          schema: { type: string }
+      summary: Download signed receipt PDF
+      responses:
+        '200':
+          description: Binary PDF stream
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+  /receipts/{transactionId}/qr:
+    get:
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: transactionId
+          required: true
+          schema: { type: string }
+      summary: Retrieve unique QR verification image
+      responses:
+        '200': { description: PNG/SVG QR image }
+  /receipts/{transactionId}/whatsapp:
+    get:
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: transactionId
+          required: true
+          schema: { type: string }
+      summary: Prepare formatted WhatsApp share message & URL for a receipt
+      responses:
+        '200':
+          description: WhatsApp share payload
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WhatsAppShareDto' }
+  /receipts/{transactionId}/verify-pdf:
+    post:
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: transactionId
+          required: true
+          schema: { type: string }
+      summary: Verify uploaded PDF integrity against stored receipt hash/signature
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200':
+          description: Verification outcome
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PdfIntegrityVerificationDto' }
+  /receipts/{transactionId}/amendments:
+    post:
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: transactionId
+          required: true
+          schema: { type: string }
+      summary: Append immutable correction note without modifying original receipt
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReceiptAmendmentRequest' }
+      responses:
+        '201': { description: Amendment appended }
+  /receipts/{transactionId}/cancel:
+    post:
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: transactionId
+          required: true
+          schema: { type: string }
+      summary: Cancel receipt permanently (preserves record & retires sequence)
+      responses:
+        '200':
+          description: Receipt cancelled
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TransactionReceipt' }
+  /public/verify/{transactionId}:
+    get:
+      parameters:
+        - in: path
+          name: transactionId
+          required: true
+          schema: { type: string }
+        - in: query
+          name: token
+          schema: { type: string }
+      summary: Unauthenticated public QR receipt verification
+      responses:
+        '200':
+          description: Authoritative original verification payload
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicReceiptVerificationResponse' }
+  /public/verify/{transactionId}/pdf:
+    post:
+      parameters:
+        - in: path
+          name: transactionId
+          required: true
+          schema: { type: string }
+      summary: Unauthenticated public PDF digital signature & integrity check
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200':
+          description: PDF verification result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PdfIntegrityVerificationDto' }
+  /client-logs:
+    post:
+      summary: Submit sanitized frontend error/telemetry log
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClientLogInput' }
+      responses:
+        '202': { description: Accepted }

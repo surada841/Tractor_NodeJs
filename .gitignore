@@ -1,0 +1,42 @@
+# Environment & secrets
+**/.env
+**/.env.local
+**/.env.*.local
+!**/.env.example
+
+# Backend (NestJS / runtime storage)
+backend-nest/node_modules/
+backend-nest/dist/
+backend-nest/coverage/
+backend-nest/storage/
+backend-nest/logs/
+backend-nest/*.log
+
+# Frontend (Node / Vite / Nitro / Capacitor)
+monthly_Expo/node_modules/
+monthly_Expo/dist/
+monthly_Expo/dist-ssr/
+monthly_Expo/dist-apk/
+monthly_Expo/.output/
+monthly_Expo/.vinxi/
+monthly_Expo/.tanstack/
+monthly_Expo/.nitro/
+monthly_Expo/.wrangler/
+monthly_Expo/.dev.vars
+
+# Logs & OS / Editor files
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

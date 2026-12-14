@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Tractor Expo</string>
+    <string name="title_activity_main">Tractor Expo</string>
+    <string name="package_name">com.suradas.tractorexpo</string>
+    <string name="custom_url_scheme">com.suradas.tractorexpo</string>
+</resources>

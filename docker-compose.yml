@@ -1,0 +1,101 @@
+services:
+  postgres:
+    image: postgres:18
+    container_name: tractor-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-tractor_prod}
+      POSTGRES_USER: ${POSTGRES_USER:-tractor}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    expose:
+      - "5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-tractor} -d $${POSTGRES_DB:-tractor_prod}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: tractor-pgadmin
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:-}
+    expose:
+      - "80"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+
+  backend:
+    build:
+      context: ./backend-nest
+      dockerfile: Dockerfile
+    container_name: tractor-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 8081
+      DATABASE_URL: postgresql://${POSTGRES_USER:-tractor}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-tractor_prod}?schema=public
+      JWT_SECRET: ${APP_JWT_SECRET}
+      APP_JWT_TTL_HOURS: ${APP_JWT_TTL_HOURS:-12}
+      APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:-http://localhost:8080}
+      APP_PUBLIC_VERIFY_BASE_URL: ${APP_PUBLIC_VERIFY_BASE_URL:-http://localhost:8080}
+      APP_BUSINESS_TIMEZONE: ${APP_BUSINESS_TIMEZONE:-Asia/Kolkata}
+      UPLOAD_DIRECTORY: /app/storage/receipts
+      APP_RECEIPT_STORAGE_DIR: /app/storage/receipts
+      APP_RECEIPT_SIGNING_SECRET: ${APP_RECEIPT_SIGNING_SECRET}
+      APP_BOOTSTRAP_ADMIN_EMAIL: ${APP_BOOTSTRAP_ADMIN_EMAIL:-suradaganesh841@gmail.com}
+      APP_BOOTSTRAP_ADMIN_NAME: ${APP_BOOTSTRAP_ADMIN_NAME:-Surada Ganesh}
+      APP_BOOTSTRAP_ADMIN_MOBILE: ${APP_BOOTSTRAP_ADMIN_MOBILE:-9000000001}
+      APP_BOOTSTRAP_ADMIN_PASSWORD: ${APP_BOOTSTRAP_ADMIN_PASSWORD:-}
+      VAARTIX_API_KEY: ${VAARTIX_API_KEY:-}
+      VAARTIX_API_URL: ${VAARTIX_API_URL:-https://api.vaartix.com/emails}
+      VAARTIX_FROM_EMAIL: ${VAARTIX_FROM_EMAIL:-Tractor Expo <noreply@primesecto.shop>}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+    expose:
+      - "8081"
+    volumes:
+      - receipts_data:/app/storage/receipts
+      - backend_logs:/app/logs
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8081/api/health || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+  frontend:
+    build:
+      context: ./monthly_Expo
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}
+    container_name: tractor-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 8080
+    expose:
+      - "8080"
+
+volumes:
+  postgres_data:
+  pgadmin_data:
+  receipts_data:
+  backend_logs:

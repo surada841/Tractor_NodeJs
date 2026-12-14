@@ -1,0 +1,81 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "monthly_Expo/src/**"
+      - "monthly_Expo/android/**"
+      - "monthly_Expo/capacitor.config.ts"
+      - "monthly_Expo/vite.web.config.ts"
+      - "monthly_Expo/package.json"
+      - ".github/workflows/android-apk.yml"
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install npm dependencies
+        working-directory: monthly_Expo
+        run: npm install --no-audit --no-fund
+
+      - name: Build web bundle
+        working-directory: monthly_Expo
+        env:
+          VITE_API_BASE_URL: https://vno4trak93dbpllmxdcpalk6.213.210.37.249.sslip.io/api
+        run: npm run build:web
+
+      - name: Copy web bundle and Capacitor config to Android assets
+        working-directory: monthly_Expo
+        run: |
+          mkdir -p android/app/src/main/assets/public
+          cp -r dist-web/* android/app/src/main/assets/public/
+          cp capacitor.config.json android/app/src/main/assets/capacitor.config.json
+          printf '[\n\t{\n\t\t"pkg": "@capacitor/app",\n\t\t"classpath": "com.capacitorjs.plugins.app.AppPlugin"\n\t}\n]\n' > android/app/src/main/assets/capacitor.plugins.json
+
+      - name: Build Debug & Release APKs
+        working-directory: monthly_Expo/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug assembleRelease
+
+      - name: Sign Release APK
+        working-directory: monthly_Expo/android
+        run: |
+          BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          keytool -genkeypair -v \
+            -keystore release-ci.keystore \
+            -alias tractorexpo \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass tractorexpo123 -keypass tractorexpo123 \
+            -dname "CN=Tractor Expo, OU=Mobile, O=Suradas, L=Sompeta, ST=AP, C=IN"
+          "$BUILD_TOOLS_DIR/zipalign" -p -f 4 \
+            app/build/outputs/apk/release/app-release-unsigned.apk \
+            app/build/outputs/apk/release/app-release-aligned.apk
+          "$BUILD_TOOLS_DIR/apksigner" sign \
+            --ks release-ci.keystore \
+            --ks-pass pass:tractorexpo123 \
+            --key-pass pass:tractorexpo123 \
+            --out app/build/outputs/apk/release/TractorExpo-release.apk \
+            app/build/outputs/apk/release/app-release-aligned.apk
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/TractorExpo-debug.apk
+
+      - name: Upload Tractor Expo APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: tractor-expo-android-apk
+          path: |
+            monthly_Expo/android/app/build/outputs/apk/debug/TractorExpo-debug.apk
+            monthly_Expo/android/app/build/outputs/apk/release/TractorExpo-release.apk
