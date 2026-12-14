@@ -10,7 +10,10 @@ RUN npx prisma generate
 
 COPY tsconfig.json tsconfig.build.json nest-cli.json ./
 COPY src ./src
-RUN npm run build && npm prune --omit=dev
+RUN npm run build \
+    && cp -r node_modules/.prisma /tmp/.prisma \
+    && npm prune --omit=dev \
+    && mv /tmp/.prisma node_modules/.prisma
 
 # Runtime stage
 FROM node:22-alpine AS runtime
