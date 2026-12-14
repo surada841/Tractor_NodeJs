@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import * as bcrypt from 'bcrypt';
+import * as bcrypt from 'bcryptjs';
 import { loadAppConfig } from '../config/app.config';
 import { PrismaService } from '../database/prisma.service';
 
@@ -19,11 +19,7 @@ export class SuperAdminBootstrapService implements OnModuleInit {
     }
 
     const cfg = loadAppConfig();
-    const isProdLike = ['preprod', 'prod', 'production'].includes(cfg.nodeEnv.toLowerCase());
     if (!cfg.bootstrap.adminPassword || cfg.bootstrap.adminPassword.trim() === '') {
-      if (isProdLike) {
-        throw new Error('APP_BOOTSTRAP_ADMIN_PASSWORD must be set in preprod/production.');
-      }
       this.logger.warn('Skipping SUPER_ADMIN bootstrap: APP_BOOTSTRAP_ADMIN_PASSWORD is empty.');
       return;
     }

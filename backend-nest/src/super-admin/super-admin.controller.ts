@@ -12,7 +12,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import * as bcrypt from 'bcrypt';
+import * as bcrypt from 'bcryptjs';
 import { Type } from 'class-transformer';
 import { IsArray, IsBoolean, IsEmail, IsInt, IsNumber, IsOptional, Matches, ValidateNested } from 'class-validator';
 import { Request } from 'express';
