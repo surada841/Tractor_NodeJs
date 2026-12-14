@@ -510,41 +510,45 @@ export function DemoStoreProvider({ children }: { children: ReactNode }) {
     });
 
     const bootLive = async () => {
-      try {
-        const support = await fetchPublicSupport();
-        if (!cancelled) {
-          setPlatform((prev) => ({
-            ...prev,
-            platformSettings: {
-              ...prev.platformSettings,
-              platformName: support.platformName,
-              supportEmail: support.supportEmail,
-              supportPhone: support.supportPhone,
-              allowSelfRegistration: support.allowSelfRegistration,
-            },
-          }));
-        }
-      } catch {
-        // Support banner stays blank if backend is unreachable; no dummy fallback.
-      }
+      const supportPromise = fetchPublicSupport()
+        .then((support) => {
+          if (!cancelled) {
+            setPlatform((prev) => ({
+              ...prev,
+              platformSettings: {
+                ...prev.platformSettings,
+                platformName: support.platformName,
+                supportEmail: support.supportEmail,
+                supportPhone: support.supportPhone,
+                allowSelfRegistration: support.allowSelfRegistration,
+              },
+            }));
+          }
+        })
+        .catch(() => {
+          // Support banner stays blank if backend is unreachable; no dummy fallback.
+        });
 
       const token = getStoredToken();
-      if (token) {
-        try {
-          const me = await liveFetchMe();
-          if (!cancelled) {
-            await hydrateForUser(me);
-            setSessionState(toLiveSession(me));
-          }
-        } catch {
-          setStoredToken(null);
-          if (!cancelled) {
-            setSessionState(null);
-            setPlatform(EMPTY_PLATFORM);
-            setAccounts([]);
-          }
-        }
-      }
+      const mePromise = token
+        ? liveFetchMe()
+            .then(async (me) => {
+              if (!cancelled) {
+                await hydrateForUser(me);
+                setSessionState(toLiveSession(me));
+              }
+            })
+            .catch(() => {
+              setStoredToken(null);
+              if (!cancelled) {
+                setSessionState(null);
+                setPlatform(EMPTY_PLATFORM);
+                setAccounts([]);
+              }
+            })
+        : Promise.resolve();
+
+      await Promise.allSettled([supportPromise, mePromise]);
       if (!cancelled) {
         setReady(true);
         setSessionReady(true);
